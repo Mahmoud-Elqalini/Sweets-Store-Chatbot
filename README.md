@@ -1,135 +1,187 @@
-# 🍬 Sweets Store Chatbot
+# Sweets Store Chatbot
 
-## 🧠 Overview
-The **Sweets Store Chatbot** is an AI-powered conversational assistant for a sweets store. It supports both **English and Arabic**, allowing users to ask about prices, availability, discounts, order tracking, and more. The chatbot uses NLP and machine learning to classify intents, generate SQL queries, and interact with a SQL Server database. It also includes a math-solving feature for basic arithmetic.
+<p>
+  <img src="https://img.shields.io/badge/Python-Flask-3776AB?logo=python&logoColor=white" alt="Python and Flask" />
+  <img src="https://img.shields.io/badge/PyTorch-intent_classifier-EE4C2C?logo=pytorch&logoColor=white" alt="PyTorch intent classifier" />
+  <img src="https://img.shields.io/badge/Arabic_%2B_English-20_intents-0A7EA4" alt="Arabic and English, 20 intents" />
+  <img src="https://img.shields.io/badge/Validation_accuracy-94.16%25-2E7D32" alt="Validation accuracy 94.16 percent" />
+</p>
 
-This project integrates advanced NLP models such as **AraBERT** for Arabic and **Flan-T5** for SQL query generation, alongside a custom-trained neural network for intent classification.
+A bilingual **Arabic/English chatbot** for a sweets store, built with Flask, PyTorch, AraBERT, and SQL Server. It classifies customer intent, answers common store questions, solves simple arithmetic, and retrieves live product price, stock, and discount data through a parameterized stored-procedure call.
 
----
+## Results
 
-## ✨ Features
+| Metric | Validation result |
+|---|---:|
+| Accuracy | **94.16%** |
+| Macro F1 | **0.9397** |
+| Weighted F1 | **0.9415** |
+| Validation examples | **770** |
+| Intent classes | **20** |
 
-- 🌐 **Bilingual Support**: Handles queries in both English and Arabic.
-- 🎯 **Intent Classification**: Trained neural network (94.16% accuracy) detects user intents like `order_tracking`, `product_price`, etc.
-- 🗄️ **Database Integration**: Connects to a SQL Server (`Sweets_Store`) to retrieve real-time data.
-- 🔍 **SQL Query Generation**: Flan-T5 translates natural language into SQL queries.
-- ➗ **Math Solver**: Solves simple arithmetic (e.g., `2 + 3`, `٢ زائد ٣`).
-- 🔐 **Secure Query Handling**: Prevents unsafe operations like `DROP`, `DELETE`.
+Full per-intent results are in [`classification_report.txt`](classification_report.txt).
 
----
+<details>
+<summary><strong>View the confusion matrix</strong></summary>
 
-## 🗂️ Project Structure
+![Confusion matrix](confusion_matrix.png)
 
-- `chat.py` – Flask app for chatbot interface.
-- `main_functions.py` – Core functions: preprocessing, embeddings, math solving, model loading.
-- `train.py` – Trains the intent classification model.
-- `classification_report.txt` – Model performance report.
-- `confusion_matrix.png` for detailed performance.
-- `file_training/` – Contains `english.json` and `arabic.json` (training data).
+</details>
 
----
+## Dataset and intent coverage
 
-## ⚙️ Installation
+The repository includes parallel intent datasets:
 
-### 🔧 Prerequisites
+| Dataset | Intents | Example patterns | Responses |
+|---|---:|---:|---:|
+| English | 20 | 655 | 398 |
+| Arabic | 20 | 627 | 397 |
+| **Total** | **20 shared classes** | **1,282** | **795** |
 
-- Python 3.8+
-- SQL Server
-- CUDA-enabled GPU (optional)
+Covered intents include greeting, product information, product price, product availability, offers and discounts, order placement, order tracking, delivery, payment methods, returns, complaints, customer support, store location, help, and math.
 
-### 🚀 Steps
+Training applies augmentation before the 80/20 train/validation split:
 
-1. **Clone the Repository**
-    ```bash
-    git clone https://github.com/Mahmoud-Elqalini/sweets-store-chatbot.git
-    cd sweets-store-chatbot
-    ```
+- English: synonym augmentation and random word swaps.
+- Arabic: random word swaps.
+- Validation is evaluated with a classification report and confusion matrix.
 
-2. **Install Dependencies**
-    ```bash
-    pip install -r requirements.txt
-    ```
-    > 💡 You may need to install `pyodbc` separately depending on your OS.
+## How it works
 
-3. **Configure SQL Server**
-    - Update connection details in `chat.py`.
-    - Ensure a `Sweets_Store` database exists with relevant tables.
+```mermaid
+flowchart TD
+    U[User message] --> L{Arabic or English?}
+    L -->|Arabic| A[AraBERT embedding]
+    L -->|English| B[spaCy lemmatization + bag of words]
+    A --> N[PyTorch intent classifier]
+    B --> N
+    N --> I{Predicted intent}
+    I -->|Price / stock / discount| S[Product matching]
+    S --> D[(SQL Server: SearchProduct)]
+    I -->|Math| M[SymPy arithmetic solver]
+    I -->|General store question| R[Intent response templates]
+    D --> O[Chat response]
+    M --> O
+    R --> O
+```
 
-4. **Train the Intent Classifier**
-    ```bash
-    python train.py
-    ```
+### Intent classification
 
-5. **Run the Chatbot**
-    ```bash
-    python chat.py
-    ```
-    - App runs on `http://localhost:5000`.
+- A custom PyTorch feed-forward network with one hidden layer and dropout.
+- English text is lemmatized with spaCy and encoded as a bag of words.
+- Arabic text is represented with **AraBERT** (`aubmindlab/bert-base-arabertv2`) embeddings and Arabic tokenization/lemmatization support from Stanza.
+- Training uses Adam, cross-entropy loss, early stopping on validation loss, and checkpoint saving to `best_model.pth`.
 
----
+### Product answers from SQL Server
 
-## 💬 Usage
+For `product_price`, `product_availability`, and `offers_and_discounts`, the app:
 
-- **Web Interface**: Access via browser (`index.html`).
-- **Example Queries**:
-  - English: `What is the price of the cake?`
-  - Arabic: `سعر الكيكة كام؟`
-  - Math: `What is 5 times 3?` or `٥ مضروب في ٣ كام؟`
-  - and more 
----
+1. Loads product names from the `products` table.
+2. Matches the user's wording against one or more products.
+3. Calls the `SearchProduct` stored procedure with a bound parameter.
+4. Calculates the discounted price and formats the answer in Arabic or English.
 
-## 📊 Model Performance
+### Math support
 
-- **Accuracy**: 94.16%
-- **Macro F1-Score**: 0.9397
-- **Weighted F1-Score**: 0.9415  
-> 📄 See `classification_report.txt` for detailed performance.
-> 📄 See `confusion_matrix.png` for detailed performance.
+The `math` intent recognizes Arabic and English operator words—such as “زائد”, “مضروب في”, “plus”, and “times”—then evaluates the extracted arithmetic expression with SymPy.
 
----
+## Example questions
 
-## 🛠 Technologies Used
+```text
+What is the price of the cake?
+Is chocolate cake available?
+Are there any discounts on cookies?
+What is 5 times 3?
 
-- **Backend**: Python (Flask, PyTorch)
-- **NLP**: AraBERT, Flan-T5 (Hugging Face)
-- **Libraries**: NLTK, SpaCy, Stanza, SymPy, NLPAug
-- **Database**: SQL Server
-- **Frontend**: Basic HTML (Flask template)
+سعر الكيكة كام؟
+فيه خصم على الكوكيز؟
+٥ مضروب في ٣ كام؟
+```
 
----
+## Repository structure
 
-## ⚠️ Limitations
+```text
+Sweets-Store-Chatbot/
+├── chat.py                         # Flask app and chat routing
+├── main_functions.py               # NLP, AraBERT, model, and math utilities
+├── train.py                        # Augmentation, training, and evaluation
+├── file_training/
+│   ├── english.json                # English intents
+│   └── arabic.json                 # Arabic intents
+├── templates/index.html            # Chat interface
+├── classification_report.txt       # Per-intent validation metrics
+├── confusion_matrix.png            # Validation confusion matrix
+└── requirements.txt
+```
 
-- Requires SQL Server connection.
-- Only recognizes intents defined in training files.
-- Math solver supports only simple arithmetic.
-- Arabic parsing may struggle with complex structures.
+## Run locally
 
----
+### Prerequisites
 
-## 🔮 Future Improvements
+- Python environment compatible with the pinned packages in `requirements.txt`
+- Microsoft SQL Server with a `Sweets_Store` database
+- A `products` table and a `SearchProduct` stored procedure returning the product fields expected by `chat.py`
+- Internet access on first run to download AraBERT, Flan-T5, NLTK, spaCy, and Stanza assets
+- CUDA GPU optional; CPU execution is supported by the code paths, but model downloads and inference will be slower
 
-- Add support for more languages.
-- Enhance math solver for advanced equations.
-- Improve frontend using React or JavaScript.
-- Expand database and intent variety.
+### 1. Install dependencies
 
----
+```bash
+git clone https://github.com/Mahmoud-Elqalini/Sweets-Store-Chatbot.git
+cd Sweets-Store-Chatbot
+python -m venv .venv
+# Windows: .venv\Scripts\activate
+# macOS/Linux: source .venv/bin/activate
+pip install -r requirements.txt
+python -m spacy download en_core_web_lg
+```
 
-## 🤝 Contributing
+### 2. Configure SQL Server
 
-Contributions are welcome!  
-Fork the repo, create a new branch, and submit a pull request.
+Copy [`.env.example`](.env.example) to `.env` and set your local server values:
 
----
+```env
+SQLSERVER_DRIVER=SQL Server
+SQLSERVER_SERVER=localhost
+SQLSERVER_DATABASE=Sweets_Store
+SQLSERVER_TRUSTED_CONNECTION=yes
+```
 
-## 📬 Contact
+The database schema and `SearchProduct` stored procedure are external prerequisites; they are not included in this repository.
 
-For questions or collaboration:
+### 3. Train the intent model
 
-- LinkedIn: (https://www.linkedin.com/in/mahmoud-elqalini-012749286)
-- Email: `mahmoudeq02@gmail.com`
+```bash
+python train.py
+```
 
----
+Training creates `best_model.pth`, refreshes `classification_report.txt`, and regenerates `confusion_matrix.png`.
 
-> Made with ❤️ by Mahmoud Elqalini
+### 4. Start the chatbot
+
+```bash
+python chat.py
+```
+
+Then open `http://127.0.0.1:5000`.
+
+## API
+
+| Route | Purpose |
+|---|---|
+| `GET /` | Render the chat interface |
+| `POST /chat` | Accept `{"message": "..."}` and return `{"response": "..."}` |
+
+## Implementation notes and limitations
+
+- The trained `best_model.pth` artifact is not committed, so `train.py` must be run before `chat.py`.
+- Product answers depend on the external SQL Server schema and `SearchProduct` procedure.
+- General intents such as order tracking, cancellation, delivery, and returns currently return curated response templates; they do not query live order records.
+- `chat.py` contains an experimental Flan-T5 natural-language-to-SQL helper and a keyword-based SQL validator, but the active chat flow does not execute generated SQL. Live product lookup uses the parameterized stored-procedure path instead.
+- The math solver is intended for simple arithmetic expressions.
+- The pinned dependency versions are from the original project environment and may need adjustment on newer Python versions.
+
+## Author
+
+**Mahmoud Elqalini**  
+[GitHub](https://github.com/Mahmoud-Elqalini) · [LinkedIn](https://www.linkedin.com/in/mahmoudelqalini/)

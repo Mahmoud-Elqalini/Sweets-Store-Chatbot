@@ -5,10 +5,14 @@ import torch.nn as nn
 from decimal import Decimal
 import re
 import json
+import os
 import pyodbc
+from dotenv import load_dotenv
 from transformers import AutoTokenizer, AutoModelForSeq2SeqLM
 from main_functions import (load_json_file, NeuralNet, bag_of_words, preprocess, evaluate_math_expression,
                             is_arabic, get_arabert_embedding, arabert_model)
+
+load_dotenv()
 
 app = Flask(__name__)
 
@@ -23,10 +27,10 @@ embedding_transform = nn.Linear(768, 1787).to('cuda' if torch.cuda.is_available(
 # Connect to SQL Server
 try:
     conn = pyodbc.connect(
-        'DRIVER={SQL Server};'
-        'SERVER=MAHMOUD-HAMDY;'
-        'DATABASE=Sweets_Store;'
-        'Trusted_Connection=yes;'
+        f"DRIVER={{{os.getenv('SQLSERVER_DRIVER', 'SQL Server')}}};"
+        f"SERVER={os.getenv('SQLSERVER_SERVER', 'localhost')};"
+        f"DATABASE={os.getenv('SQLSERVER_DATABASE', 'Sweets_Store')};"
+        f"Trusted_Connection={os.getenv('SQLSERVER_TRUSTED_CONNECTION', 'yes')};"
     )
     cursor = conn.cursor()
     print("Connected to SQL Server successfully")
